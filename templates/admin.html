@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}AeroNexus - Admin & RBAC{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+  <div>
+    <h4 class="fw-bold mb-0">Admin Control &amp; Role-Based Access</h4>
+    <div class="small text-muted-an">Manage OCC users, roles, station assignments, and reset Digital Twin simulation datasets</div>
+  </div>
+  <button class="btn btn-sm btn-outline-warning" onclick="resetSeed()">
+    <i class="bi bi-arrow-counterclockwise me-1"></i>Reset Digital Twin Demo Seed
+  </button>
+</div>
+
+<div class="an-card mb-4">
+  <h6 class="fw-bold mb-2">Registered Users</h6>
+  <div class="table-responsive">
+    <table class="table table-sm table-an align-middle mb-0">
+      <thead><tr><th>Username</th><th>Full Name</th><th>Email</th><th>Role</th><th>Airport</th><th>Active</th><th>Actions</th></tr></thead>
+      <tbody>
+        {% for u in users %}
+        <tr>
+          <td class="fw-bold text-cyan">{{ u.username }}</td>
+          <td>{{ u.full_name }}</td>
+          <td>{{ u.email }}</td>
+          <td><span class="badge badge-cyan">{{ u.role }}</span></td>
+          <td>{{ u.assigned_airport }}</td>
+          <td>{{ 'Yes' if u.is_active else 'No' }}</td>
+          <td>
+            <button class="btn btn-sm btn-outline-info py-0" onclick="toggleRole({{ u.id }}, '{{ 'operator' if u.role=='admin' else 'admin' }}')">
+              Switch Role
+            </button>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function toggleRole(userId, nextRole) {
+  const res = await fetch(`/api/admin/users/${userId}/role`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ role: nextRole })
+  });
+  if (res.ok) location.reload();
+}
+
+async function resetSeed() {
+  if (!confirm('Reset Digital Twin database to default HYD/BOM/VTZ sample state?')) return;
+  const res = await fetch('/api/admin/reset-seed', { method: 'POST' });
+  if (res.ok) {
+    alert('Digital Twin dataset reset successfully.');
+    location.reload();
+  }
+}
+</script>
+{% endblock %}

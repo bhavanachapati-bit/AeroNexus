@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}AeroNexus - Recovery & Audit Reports{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+  <div>
+    <h4 class="fw-bold mb-0">Recovery Plans &amp; Audit Reports</h4>
+    <div class="small text-muted-an">Downloadable PDF &amp; CSV compliance audit trails for all disruption recovery decisions</div>
+  </div>
+  <a href="{{ url_for('reports.download_csv_report') }}" class="btn btn-sm btn-info text-dark fw-semibold">
+    <i class="bi bi-filetype-csv me-1"></i>Download Full CSV Audit
+  </a>
+</div>
+
+<div class="an-card mb-4">
+  <h6 class="fw-bold mb-2"><i class="bi bi-file-earmark-pdf text-orange me-2"></i>Disruption Recovery Reports</h6>
+  <div class="table-responsive">
+    <table class="table table-sm table-an align-middle mb-0">
+      <thead><tr><th>Event Code</th><th>Airport</th><th>Flight</th><th>Type</th><th>Severity</th><th>Status</th><th>Description</th><th>Export</th></tr></thead>
+      <tbody>
+        {% for ev in events %}
+        <tr>
+          <td class="fw-bold text-cyan">{{ ev.event_code }}</td>
+          <td>{{ ev.airport_code }}</td>
+          <td>{{ ev.flight_number }}</td>
+          <td>{{ ev.disruption_type }}</td>
+          <td>{{ ev.severity }}</td>
+          <td>{{ ev.status }}</td>
+          <td class="small">{{ ev.description }}</td>
+          <td><a href="/api/reports/{{ ev.id }}/pdf" class="btn btn-sm btn-outline-info py-0">Download PDF</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="an-card">
+  <h6 class="fw-bold mb-2"><i class="bi bi-journal-check text-cyan me-2"></i>Immutable Operational Audit Trail</h6>
+  <div class="table-responsive">
+    <table class="table table-sm table-an align-middle mb-0">
+      <thead><tr><th>Timestamp</th><th>Event Type</th><th>Actor</th><th>Airport</th><th>Details</th></tr></thead>
+      <tbody>
+        {% for log in audit_logs %}
+        <tr>
+          <td class="small text-muted-an">{{ log.created_at.strftime('%Y-%m-%d %H:%M:%S') if log.created_at else '' }}</td>
+          <td class="fw-semibold text-cyan">{{ log.event_type }}</td>
+          <td>{{ log.actor }}</td>
+          <td>{{ log.airport_code or 'ALL' }}</td>
+          <td class="small"><code>{{ log.details_json }}</code></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

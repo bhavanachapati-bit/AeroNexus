@@ -1,0 +1,215 @@
+{% extends "base.html" %}
+{% block title %}AeroNexus - AI Disruption Management{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+  <div>
+    <h4 class="fw-bold mb-0">AI Disruption Management Center</h4>
+    <div class="small text-muted-an">Sequential 6-Agent LangGraph Orchestration &amp; Human-in-the-Loop Recovery Approval</div>
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-lg-5">
+    <div class="an-card h-100">
+      <h6 class="fw-bold mb-3"><i class="bi bi-exclamation-triangle text-orange me-2"></i>Report Operational Disruption</h6>
+      <form id="disruptionForm" onsubmit="runAiRecovery(event)">
+        <div class="mb-2">
+          <label class="form-label small fw-semibold">Airport Station</label>
+          <select id="disAirport" class="form-select" onchange="filterFlightsByAirport()" required>
+            {% for code, ap in airports.items() %}
+            <option value="{{ code }}">{{ code }} - {{ ap.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="mb-2">
+          <label class="form-label small fw-semibold">Target Flight</label>
+          <select id="disFlight" class="form-select" required></select>
+        </div>
+        <div class="row g-2 mb-2">
+          <div class="col-7">
+            <label class="form-label small fw-semibold">Disruption Type</label>
+            <select id="disType" class="form-select" required>
+              <option value="Delay">Flight Delay</option>
+              <option value="Weather">Weather Disruption</option>
+              <option value="Cancellation">Flight Cancellation</option>
+              <option value="Diversion">Flight Diversion</option>
+            </select>
+          </div>
+          <div class="col-5">
+            <label class="form-label small fw-semibold">Delay (min)</label>
+            <input type="number" id="disDelay" class="form-control" value="95" min="0" max="720" required>
+          </div>
+        </div>
+        <div class="mb-3">
+          <label class="form-label small fw-semibold">Disruption Details</label>
+          <textarea id="disDesc" class="form-control" rows="3" placeholder="Describe weather cell, ATC ground stop, technical hold, or turnaround conflict..." required>Severe weather holding and gate turnaround conflict impacting crew duty limits.</textarea>
+        </div>
+        <button type="submit" id="analyzeBtn" class="btn btn-info w-100 fw-bold text-dark">
+          <i class="bi bi-cpu-fill me-1"></i>Start 6-Agent AI Analysis
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <div class="col-lg-7">
+    <div class="an-card h-100">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h6 class="fw-bold mb-0"><i class="bi bi-diagram-2 text-cyan me-2"></i>LangGraph Sequential Pipeline</h6>
+        <span class="badge badge-cyan" id="pipelineStatus">Ready</span>
+      </div>
+      <div class="agent-pipeline mb-3" id="agentStepper">
+        <div class="agent-step" data-step="1"><div class="small fw-bold">1. Flight Delay</div><div class="small text-muted-an mt-1">Idle</div></div>
+        <div class="agent-step" data-step="2"><div class="small fw-bold">2. Passenger</div><div class="small text-muted-an mt-1">Idle</div></div>
+        <div class="agent-step" data-step="3"><div class="small fw-bold">3. Gate Mgmt</div><div class="small text-muted-an mt-1">Idle</div></div>
+        <div class="agent-step" data-step="4"><div class="small fw-bold">4. Baggage</div><div class="small text-muted-an mt-1">Idle</div></div>
+        <div class="agent-step" data-step="5"><div class="small fw-bold">5. Crew FDTL</div><div class="small text-muted-an mt-1">Idle</div></div>
+        <div class="agent-step" data-step="6"><div class="small fw-bold">6. Resolution</div><div class="small text-muted-an mt-1">Idle</div></div>
+      </div>
+
+      <div id="recoveryResultBox" class="d-none">
+        <div class="p-3 rounded mb-3" style="background: var(--an-surface-alt); border: 1px solid var(--an-border);">
+          <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+            <div>
+              <span class="badge badge-cyan" id="resEventCode">--</span>
+              <span class="badge badge-delayed ms-1" id="resSeverity">--</span>
+              <span class="badge badge-ontime ms-1" id="resProvider">--</span>
+            </div>
+            <div class="d-flex gap-2" id="approvalButtons">
+              <button class="btn btn-sm btn-success fw-semibold" onclick="decidePlan('approve')"><i class="bi bi-check2-circle me-1"></i>Approve &amp; Execute</button>
+              <button class="btn btn-sm btn-outline-danger" onclick="decidePlan('reject')"><i class="bi bi-x-circle me-1"></i>Reject</button>
+            </div>
+          </div>
+          <p class="small mb-2" id="resSummary"></p>
+          <div class="small text-cyan mb-2" id="resCompliance"></div>
+          <div id="resActionsList" class="small"></div>
+        </div>
+      </div>
+
+      <div id="agentOutputsBox" class="row g-2 d-none"></div>
+    </div>
+  </div>
+</div>
+
+<div class="an-card">
+  <h6 class="fw-bold mb-2"><i class="bi bi-clock-history text-cyan me-2"></i>Disruption &amp; Recovery History</h6>
+  <div class="table-responsive">
+    <table class="table table-sm table-an align-middle mb-0">
+      <thead><tr><th>Event Code</th><th>Airport</th><th>Flight</th><th>Type</th><th>Delay</th><th>Severity</th><th>Status</th><th>Report</th></tr></thead>
+      <tbody>
+        {% for ev in events %}
+        <tr>
+          <td class="fw-bold text-cyan">{{ ev.event_code }}</td>
+          <td>{{ ev.airport_code }}</td>
+          <td>{{ ev.flight_number }}</td>
+          <td>{{ ev.disruption_type }}</td>
+          <td>{{ ev.delay_minutes }}m</td>
+          <td><span class="badge {% if ev.severity in ['Critical','High'] %}badge-cancelled{% else %}badge-delayed{% endif %}">{{ ev.severity }}</span></td>
+          <td><span class="badge {% if ev.status=='Approved' %}badge-ontime{% elif ev.status=='Rejected' %}badge-cancelled{% else %}badge-delayed{% endif %}">{{ ev.status }}</span></td>
+          <td><a href="/api/reports/{{ ev.id }}/pdf" class="btn btn-sm btn-outline-info py-0 px-2">PDF</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const allFlights = {{ flights|tojson }};
+let activePlanId = null;
+
+function filterFlightsByAirport() {
+  const ap = document.getElementById('disAirport').value;
+  const sel = document.getElementById('disFlight');
+  const filtered = allFlights.filter(f => f.airport_code === ap);
+  sel.innerHTML = filtered.map(f =>
+    `<option value="${f.flight_number}">${f.flight_number} (${f.origin}&rarr;${f.destination}) [${f.status}]</option>`
+  ).join('');
+}
+
+async function runAiRecovery(e) {
+  e.preventDefault();
+  const btn = document.getElementById('analyzeBtn');
+  btn.disabled = true;
+  document.getElementById('pipelineStatus').textContent = 'Executing Agents...';
+
+  const steps = document.querySelectorAll('#agentStepper .agent-step');
+  steps.forEach(s => { s.classList.remove('done'); s.classList.add('running'); s.querySelector('div:last-child').textContent = 'Analyzing...'; });
+
+  try {
+    const res = await fetch('/api/disruptions/analyze', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        airport_code: document.getElementById('disAirport').value,
+        flight_number: document.getElementById('disFlight').value,
+        disruption_type: document.getElementById('disType').value,
+        delay_minutes: Number(document.getElementById('disDelay').value),
+        description: document.getElementById('disDesc').value
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      alert(data.error || 'Analysis failed');
+      return;
+    }
+
+    activePlanId = data.recovery_plan.id;
+    document.getElementById('pipelineStatus').textContent = 'Completed (Awaiting Approval)';
+    data.execution_trace.forEach(t => {
+      const el = document.querySelector(`#agentStepper .agent-step[data-step="${t.step}"]`);
+      if (el) {
+        el.classList.remove('running');
+        el.classList.add('done');
+        el.querySelector('div:last-child').textContent = t.highlight;
+      }
+    });
+
+    const plan = data.recovery_plan.plan;
+    document.getElementById('recoveryResultBox').classList.remove('d-none');
+    document.getElementById('resEventCode').textContent = data.event.event_code;
+    document.getElementById('resSeverity').textContent = `${data.event.severity} Severity`;
+    document.getElementById('resProvider').textContent = data.recovery_plan.llm_provider;
+    document.getElementById('resSummary').textContent = data.recovery_plan.summary;
+    document.getElementById('resCompliance').innerHTML = `<i class="bi bi-shield-check me-1"></i>${plan.safety_compliance_status}`;
+
+    document.getElementById('resActionsList').innerHTML = (plan.prioritized_actions || []).map(a => `
+      <div class="border-top border-secondary border-opacity-25 py-1">
+        <span class="badge badge-cyan me-1">P${a.priority} ${a.department}</span> ${a.action}
+      </div>
+    `).join('');
+
+    const outBox = document.getElementById('agentOutputsBox');
+    outBox.classList.remove('d-none');
+    outBox.innerHTML = Object.entries(data.agent_outputs).map(([k, v]) => `
+      <div class="col-md-6">
+        <div class="p-2 rounded h-100" style="background: var(--an-surface-alt);">
+          <div class="fw-bold small text-cyan text-uppercase">${k.replace(/_/g, ' ')}</div>
+          <div class="small mt-1">${v.summary || v.disruption_summary || ''}</div>
+        </div>
+      </div>
+    `).join('');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function decidePlan(decision) {
+  if (!activePlanId) return;
+  const res = await fetch(`/api/disruptions/plans/${activePlanId}/decision`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ decision })
+  });
+  const data = await res.json();
+  if (res.ok) {
+    document.getElementById('pipelineStatus').textContent = `Plan ${data.recovery_plan.approval_status}`;
+    document.getElementById('approvalButtons').innerHTML = statusBadgeHtml(data.recovery_plan.approval_status);
+  }
+}
+
+document.addEventListener('DOMContentLoaded', filterFlightsByAirport);
+</script>
+{% endblock %}

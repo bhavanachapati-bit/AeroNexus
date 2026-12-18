@@ -1,0 +1,227 @@
+/* AeroNexus Aviation Operations Control Center Styles */
+
+:root {
+  --an-bg: #071120;
+  --an-surface: #0d1d35;
+  --an-surface-alt: #13294b;
+  --an-border: rgba(0, 212, 255, 0.16);
+  --an-text: #f1f5f9;
+  --an-muted: #94a3b8;
+  --an-cyan: #00d4ff;
+  --an-orange: #ff7b29;
+  --an-green: #10b981;
+  --an-red: #f43f5e;
+  --an-amber: #f59e0b;
+  --an-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+}
+
+[data-theme="light"] {
+  --an-bg: #f1f5f9;
+  --an-surface: #ffffff;
+  --an-surface-alt: #e2e8f0;
+  --an-border: rgba(10, 22, 40, 0.12);
+  --an-text: #0a1628;
+  --an-muted: #475569;
+  --an-cyan: #0284c7;
+  --an-orange: #ea580c;
+  --an-green: #059669;
+  --an-red: #e11d48;
+  --an-amber: #d97706;
+  --an-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+}
+
+body {
+  background-color: var(--an-bg);
+  color: var(--an-text);
+  font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  min-height: 100vh;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.an-layout {
+  display: flex;
+  min-height: 100vh;
+}
+
+.an-sidebar {
+  width: 256px;
+  background: linear-gradient(180deg, #060f1d 0%, #0a1930 100%);
+  border-right: 1px solid rgba(0, 212, 255, 0.18);
+  color: #f8fafc;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.an-brand {
+  padding: 1.25rem 1.25rem 1rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.an-brand img {
+  width: 36px;
+  height: 36px;
+}
+
+.an-nav {
+  padding: 1rem 0.75rem;
+  flex: 1;
+}
+
+.an-nav .nav-link {
+  color: #cbd5e1;
+  border-radius: 10px;
+  padding: 0.65rem 0.9rem;
+  margin-bottom: 0.3rem;
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  font-weight: 500;
+  font-size: 0.92rem;
+  transition: all 0.15s ease;
+}
+
+.an-nav .nav-link:hover,
+.an-nav .nav-link.active {
+  background: rgba(0, 212, 255, 0.14);
+  color: #00d4ff;
+}
+
+.an-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.an-topbar {
+  background-color: var(--an-surface);
+  border-bottom: 1px solid var(--an-border);
+  padding: 0.75rem 1.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.an-content {
+  padding: 1.5rem;
+  flex: 1;
+}
+
+.an-card {
+  background-color: var(--an-surface);
+  border: 1px solid var(--an-border);
+  border-radius: 14px;
+  box-shadow: var(--an-shadow);
+  padding: 1.15rem;
+}
+
+.an-kpi-card {
+  background-color: var(--an-surface);
+  border: 1px solid var(--an-border);
+  border-radius: 14px;
+  padding: 1rem 1.1rem;
+  box-shadow: var(--an-shadow);
+  transition: transform 0.15s ease;
+  height: 100%;
+}
+
+.an-kpi-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--an-cyan);
+}
+
+.an-kpi-label {
+  font-size: 0.76rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--an-muted);
+  font-weight: 600;
+}
+
+.an-kpi-value {
+  font-size: 1.75rem;
+  font-weight: 700;
+  margin-top: 0.2rem;
+}
+
+.text-cyan { color: var(--an-cyan) !important; }
+.text-orange { color: var(--an-orange) !important; }
+.text-muted-an { color: var(--an-muted) !important; }
+
+.table-an {
+  color: var(--an-text);
+  --bs-table-bg: transparent;
+  --bs-table-color: var(--an-text);
+  --bs-table-border-color: var(--an-border);
+}
+
+.table-an th {
+  color: var(--an-muted);
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-weight: 600;
+}
+
+/* Status Badges */
+.badge-ontime { background: rgba(16, 185, 129, 0.18); color: #10b981; border: 1px solid rgba(16, 185, 129, 0.35); }
+.badge-delayed { background: rgba(245, 158, 11, 0.18); color: #f59e0b; border: 1px solid rgba(245, 158, 11, 0.35); }
+.badge-cancelled { background: rgba(244, 63, 94, 0.18); color: #f43f5e; border: 1px solid rgba(244, 63, 94, 0.35); }
+.badge-diverted { background: rgba(255, 123, 41, 0.18); color: #ff7b29; border: 1px solid rgba(255, 123, 41, 0.35); }
+.badge-cyan { background: rgba(0, 212, 255, 0.16); color: var(--an-cyan); border: 1px solid rgba(0, 212, 255, 0.35); }
+
+/* Six-Agent Pipeline Stepper */
+.agent-pipeline {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0.75rem;
+}
+
+.agent-step {
+  background: var(--an-surface-alt);
+  border: 1px solid var(--an-border);
+  border-radius: 12px;
+  padding: 0.85rem;
+  text-align: center;
+  transition: all 0.25s ease;
+}
+
+.agent-step.running {
+  border-color: var(--an-cyan);
+  box-shadow: 0 0 16px rgba(0, 212, 255, 0.28);
+  animation: pulseGlow 1.2s infinite;
+}
+
+.agent-step.done {
+  border-color: var(--an-green);
+  background: rgba(16, 185, 129, 0.12);
+}
+
+@keyframes pulseGlow {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.02); }
+}
+
+.form-control, .form-select {
+  background-color: var(--an-surface-alt);
+  color: var(--an-text);
+  border-color: var(--an-border);
+}
+
+.form-control:focus, .form-select:focus {
+  background-color: var(--an-surface-alt);
+  color: var(--an-text);
+  border-color: var(--an-cyan);
+  box-shadow: 0 0 0 0.2rem rgba(0, 212, 255, 0.2);
+}
+
+@media (max-width: 991.98px) {
+  .an-layout { flex-direction: column; }
+  .an-sidebar { width: 100%; }
+}

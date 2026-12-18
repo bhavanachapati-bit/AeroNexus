@@ -1,0 +1,8 @@
+.venv/
+__pycache__/
+*.py[cod]
+.env
+database/*.db
+database/reports/*
+static/images/qr/*
+.pytest_cache/

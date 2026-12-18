@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+{% block title %}AeroNexus - Passenger & WhatsApp Alerts{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+  <div>
+    <h4 class="fw-bold mb-0">Passenger Support &amp; WhatsApp Cloud Alerts</h4>
+    <div class="small text-muted-an">Priority rebooking notifications, approved WhatsApp templates, and QR express check-in links</div>
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-lg-5">
+    <div class="an-card h-100">
+      <h6 class="fw-bold mb-3"><i class="bi bi-whatsapp text-success me-2"></i>Dispatch Passenger Alert + QR Check-In</h6>
+      <form onsubmit="sendNotification(event)">
+        <div class="mb-2">
+          <label class="form-label small fw-semibold">Target Passenger PNR (or leave blank for entire flight)</label>
+          <select id="notifPnr" class="form-select">
+            <option value="">-- Bulk Notify by Flight --</option>
+            {% for p in passengers %}
+            <option value="{{ p.pnr }}">{{ p.pnr }} - {{ p.full_name }} ({{ p.flight_number }}, {{ p.priority_tier }})</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="mb-2">
+          <label class="form-label small fw-semibold">Target Flight (if PNR blank)</label>
+          <select id="notifFlight" class="form-select">
+            {% for f in flights %}
+            <option value="{{ f.flight_number }}">{{ f.flight_number }} ({{ f.origin }}&rarr;{{ f.destination }} - {{ f.status }})</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="mb-2">
+          <label class="form-label small fw-semibold">Rebook onto Alternative Flight (Optional)</label>
+          <input type="text" id="notifRebook" class="form-control" placeholder="e.g. AI-542">
+        </div>
+        <div class="mb-3">
+          <label class="form-label small fw-semibold">Custom Message (Optional)</label>
+          <textarea id="notifMsg" class="form-control" rows="2" placeholder="Leave blank to use approved AeroNexus WhatsApp template"></textarea>
+        </div>
+        <button type="submit" class="btn btn-success w-100 fw-semibold">
+          <i class="bi bi-send me-1"></i>Send Alert &amp; Generate QR Code
+        </button>
+      </form>
+      <div id="qrPreviewBox" class="mt-3 text-center d-none p-2 rounded" style="background: var(--an-surface-alt);">
+        <div class="small fw-semibold text-cyan mb-2">Generated Express Check-In QR</div>
+        <img id="qrPreviewImg" src="" alt="QR Check-In" style="max-width: 150px;" class="rounded bg-white p-1">
+        <div class="small mt-2" id="qrPreviewLink"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-7">
+    <div class="an-card h-100">
+      <h6 class="fw-bold mb-2"><i class="bi bi-people text-cyan me-2"></i>Disrupted Passenger Manifest</h6>
+      <div class="table-responsive">
+        <table class="table table-sm table-an align-middle mb-0">
+          <thead><tr><th>PNR</th><th>Passenger</th><th>Flight</th><th>Connection</th><th>Priority</th><th>Status</th><th>Rebooked</th></tr></thead>
+          <tbody>
+            {% for p in passengers %}
+            <tr>
+              <td class="fw-bold text-cyan">{{ p.pnr }}</td>
+              <td>{{ p.full_name }}<div class="small text-muted-an">{{ p.phone }}</div></td>
+              <td>{{ p.flight_number }}</td>
+              <td>{{ p.connection_flight or '-' }} {% if p.connection_time_minutes %}({{ p.connection_time_minutes }}m){% endif %}</td>
+              <td><span class="badge {% if p.priority_tier in ['Medical','VIP'] %}badge-cancelled{% else %}badge-cyan{% endif %}">{{ p.priority_tier }}</span></td>
+              <td>{{ p.booking_status }}</td>
+              <td class="fw-semibold text-success">{{ p.rebooked_flight or '-' }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="an-card">
+  <h6 class="fw-bold mb-2"><i class="bi bi-chat-left-text text-cyan me-2"></i>WhatsApp Notification History</h6>
+  <div class="table-responsive">
+    <table class="table table-sm table-an align-middle mb-0">
+      <thead><tr><th>PNR</th><th>Passenger</th><th>Flight</th><th>Mode</th><th>Status</th><th>Message</th><th>QR</th></tr></thead>
+      <tbody id="notifHistoryBody">
+        {% for l in logs %}
+        <tr>
+          <td class="fw-bold text-cyan">{{ l.passenger_pnr }}</td>
+          <td>{{ l.passenger_name }}</td>
+          <td>{{ l.flight_number }}</td>
+          <td><span class="badge badge-cyan">{{ l.mode }}</span></td>
+          <td><span class="badge badge-delayed">{{ l.status }}</span></td>
+          <td class="small">{{ l.message_body }}</td>
+          <td>{% if l.qr_image_url %}<a href="{{ l.qr_image_url }}" target="_blank" class="btn btn-sm btn-outline-info py-0">QR</a>{% else %}-{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function sendNotification(e) {
+  e.preventDefault();
+  const payload = {
+    pnr: document.getElementById('notifPnr').value,
+    flight_number: document.getElementById('notifFlight').value,
+    rebooked_flight: document.getElementById('notifRebook').value,
+    message: document.getElementById('notifMsg').value
+  };
+  const res = await fetch('/api/passengers/notify', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    alert(data.error || 'Failed to send alert');
+    return;
+  }
+  const first = data.notifications[0];
+  if (first && first.qr_image_url) {
+    document.getElementById('qrPreviewBox').classList.remove('d-none');
+    document.getElementById('qrPreviewImg').src = first.qr_image_url;
+    document.getElementById('qrPreviewLink').innerHTML = `<a href="${first.qr_link}" target="_blank" class="text-cyan">Test Express Check-In (${first.passenger_pnr})</a>`;
+  }
+  const tbody = document.getElementById('notifHistoryBody');
+  const rowsHtml = data.notifications.map(n => `
+    <tr>
+      <td class="fw-bold text-cyan">${n.passenger_pnr}</td>
+      <td>${n.passenger_name}</td>
+      <td>${n.flight_number}</td>
+      <td><span class="badge badge-cyan">${n.mode}</span></td>
+      <td><span class="badge badge-delayed">${n.status}</span></td>
+      <td class="small">${n.message_body}</td>
+      <td><a href="${n.qr_image_url}" target="_blank" class="btn btn-sm btn-outline-info py-0">QR</a></td>
+    </tr>
+  `).join('');
+  tbody.innerHTML = rowsHtml + tbody.innerHTML;
+}
+</script>
+{% endblock %}

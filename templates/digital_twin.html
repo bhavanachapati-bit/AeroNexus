@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block title %}AeroNexus - Airport Digital Twin{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+  <div>
+    <h4 class="fw-bold mb-0">Airport Digital Twin</h4>
+    <div class="small text-muted-an">Live &amp; simulated state across Flights, Gates, Passengers, Baggage, Crew, Weather &amp; ADS-B Telemetry</div>
+  </div>
+  <div class="d-flex align-items-center gap-2">
+    <select id="twinAirport" class="form-select form-select-sm" style="width:auto;" onchange="loadDigitalTwin()">
+      {% for code, ap in airports.items() %}
+      <option value="{{ code }}" {% if code == selected_airport %}selected{% endif %}>{{ code }} - {{ ap.city }}</option>
+      {% endfor %}
+    </select>
+    <div class="form-check form-switch mb-0">
+      <input class="form-check-input" type="checkbox" id="liveApiToggle" onchange="loadDigitalTwin()">
+      <label class="form-check-label small" for="liveApiToggle">Try Live APIs</label>
+    </div>
+    <button class="btn btn-sm btn-info text-dark fw-semibold" onclick="loadDigitalTwin()">Sync Twin</button>
+  </div>
+</div>
+
+<div class="an-card mb-3 d-flex justify-content-between align-items-center flex-wrap gap-2" id="twinHeader">
+  <div>
+    <span class="badge badge-cyan" id="twinCode">{{ selected_airport }}</span>
+    <strong class="ms-2" id="twinName">Loading station...</strong>
+  </div>
+  <div class="small" id="twinWeather">Weather: --</div>
+</div>
+
+<ul class="nav nav-tabs mb-3" role="tablist">
+  <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tabFlights" type="button">Flights</button></li>
+  <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabGates" type="button">Gates</button></li>
+  <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabCrew" type="button">Crew &amp; FDTL</button></li>
+  <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabBaggage" type="button">Baggage</button></li>
+  <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabTelemetry" type="button">ADS-B Telemetry</button></li>
+</ul>
+
+<div class="tab-content an-card">
+  <div class="tab-pane fade show active" id="tabFlights">
+    <div class="table-responsive"><table class="table table-sm table-an"><thead><tr><th>Flight</th><th>Airline</th><th>Route</th><th>Aircraft</th><th>Delay</th><th>Gate</th><th>Status</th><th>Source</th></tr></thead><tbody id="dtFlights"></tbody></table></div>
+  </div>
+  <div class="tab-pane fade" id="tabGates">
+    <div class="table-responsive"><table class="table table-sm table-an"><thead><tr><th>Gate</th><th>Terminal</th><th>Size</th><th>Current</th><th>Next</th><th>Next Time</th><th>Turnaround</th><th>Status</th></tr></thead><tbody id="dtGates"></tbody></table></div>
+  </div>
+  <div class="tab-pane fade" id="tabCrew">
+    <div class="table-responsive"><table class="table table-sm table-an"><thead><tr><th>Code</th><th>Name</th><th>Role</th><th>Type Rating</th><th>Assigned</th><th>Duty Used/Max</th><th>Rest</th><th>Status</th></tr></thead><tbody id="dtCrew"></tbody></table></div>
+  </div>
+  <div class="tab-pane fade" id="tabBaggage">
+    <div class="table-responsive"><table class="table table-sm table-an"><thead><tr><th>Bag Tag</th><th>PNR</th><th>Flight</th><th>Type</th><th>Priority</th><th>Status</th><th>Notes</th></tr></thead><tbody id="dtBaggage"></tbody></table></div>
+  </div>
+  <div class="tab-pane fade" id="tabTelemetry">
+    <div class="table-responsive"><table class="table table-sm table-an"><thead><tr><th>Callsign</th><th>ICAO24</th><th>Alt (ft)</th><th>Speed (kts)</th><th>Heading</th><th>Lat/Lon</th><th>Phase</th><th>Source</th></tr></thead><tbody id="dtTelemetry"></tbody></table></div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function loadDigitalTwin() {
+  const airport = document.getElementById('twinAirport').value;
+  const live = document.getElementById('liveApiToggle').checked;
+  const res = await fetch(`/api/digital-twin?airport=${airport}&live=${live}`);
+  if (!res.ok) return;
+  const data = await res.json();
+
+  document.getElementById('twinCode').textContent = data.airport.code;
+  document.getElementById('twinName').textContent = `${data.airport.name} (${data.airport.city})`;
+  document.getElementById('twinWeather').innerHTML =
+    `<span class="badge badge-cyan me-2">Source: ${data.weather.data_source}</span>` +
+    `<strong>${data.weather.condition}</strong> | ${data.weather.temperature_c}&deg;C | Wind ${data.weather.wind_speed_kts} kts`;
+
+  document.getElementById('dtFlights').innerHTML = data.flights.map(f => `
+    <tr><td class="fw-bold text-cyan">${f.flight_number}</td><td>${f.airline}</td><td>${f.origin}&rarr;${f.destination}</td><td>${f.aircraft_type || '-'}</td><td>${f.delay_minutes}m</td><td>${f.gate_code || '-'}</td><td>${statusBadgeHtml(f.status)}</td><td>${f.data_source}</td></tr>
+  `).join('');
+
+  document.getElementById('dtGates').innerHTML = data.gates.map(g => `
+    <tr><td class="fw-bold">${g.gate_code}</td><td>${g.terminal}</td><td>${g.aircraft_size}</td><td>${g.current_flight || '-'}</td><td>${g.next_flight || '-'}</td><td>${g.next_scheduled_time || '-'}</td><td>${g.turnaround_minutes}m</td><td>${statusBadgeHtml(g.status)}</td></tr>
+  `).join('');
+
+  document.getElementById('dtCrew').innerHTML = data.crew.map(c => `
+    <tr><td class="fw-bold">${c.crew_code}</td><td>${c.full_name}</td><td>${c.role}</td><td>${c.aircraft_qualification}</td><td>${c.assigned_flight || 'Standby'}</td><td>${c.duty_hours_used}h / ${c.max_duty_hours}h</td><td>${c.rest_hours_completed}h</td><td>${statusBadgeHtml(c.status)}</td></tr>
+  `).join('');
+
+  document.getElementById('dtBaggage').innerHTML = data.baggage.map(b => `
+    <tr><td class="fw-bold">${b.bag_tag}</td><td>${b.passenger_pnr}</td><td>${b.flight_number}</td><td>${b.bag_type}</td><td>${b.priority}</td><td>${statusBadgeHtml(b.status)}</td><td>${b.notes || ''}</td></tr>
+  `).join('');
+
+  const telList = (data.telemetry && data.telemetry.aircraft) || [];
+  document.getElementById('dtTelemetry').innerHTML = telList.map(t => `
+    <tr><td class="fw-bold text-cyan">${t.callsign}</td><td>${t.icao24}</td><td>${t.altitude_ft}</td><td>${t.velocity_kts}</td><td>${t.heading}&deg;</td><td>${Number(t.latitude).toFixed(2)}, ${Number(t.longitude).toFixed(2)}</td><td>${t.phase}</td><td>${t.data_source}</td></tr>
+  `).join('');
+}
+
+document.addEventListener('DOMContentLoaded', loadDigitalTwin);
+</script>
+{% endblock %}

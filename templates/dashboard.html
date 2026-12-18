@@ -1,0 +1,238 @@
+{% extends "base.html" %}
+{% block title %}AeroNexus - OCC Dashboard{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+  <div>
+    <h4 class="fw-bold mb-0">Operations Control Center</h4>
+    <div class="small text-muted-an">Real-time multi-airport monitoring across HYD, BOM &amp; VTZ</div>
+  </div>
+  <div class="d-flex align-items-center gap-2 flex-wrap">
+    <select id="airportFilter" class="form-select form-select-sm" style="width:auto;" onchange="refreshDashboard()">
+      <option value="ALL">All Airports (HYD, BOM, VTZ)</option>
+      <option value="HYD">HYD - Hyderabad</option>
+      <option value="BOM">BOM - Mumbai</option>
+      <option value="VTZ">VTZ - Visakhapatnam</option>
+    </select>
+    <button class="btn btn-sm btn-info text-dark fw-semibold" type="button" onclick="refreshDashboard()">
+      <i class="bi bi-arrow-clockwise me-1"></i>Refresh
+    </button>
+    <a href="{{ url_for('disruptions.disruptions_page') }}" class="btn btn-sm btn-warning fw-semibold text-dark">
+      <i class="bi bi-lightning-charge me-1"></i>Report Disruption
+    </a>
+  </div>
+</div>
+
+<!-- 8 Operational KPI Cards -->
+<div class="row g-3 mb-4" id="kpiRow">
+  <div class="col-6 col-md-3 col-xl"><div class="an-kpi-card"><div class="an-kpi-label">Total Flights</div><div class="an-kpi-value text-cyan" id="kpiTotal">{{ summary.kpis.total_flights }}</div></div></div>
+  <div class="col-6 col-md-3 col-xl"><div class="an-kpi-card"><div class="an-kpi-label">On-Time</div><div class="an-kpi-value text-success" id="kpiOnTime">{{ summary.kpis.on_time_flights }}</div></div></div>
+  <div class="col-6 col-md-3 col-xl"><div class="an-kpi-card"><div class="an-kpi-label">Delayed</div><div class="an-kpi-value text-warning" id="kpiDelayed">{{ summary.kpis.delayed_flights }}</div></div></div>
+  <div class="col-6 col-md-3 col-xl"><div class="an-kpi-card"><div class="an-kpi-label">Cancelled</div><div class="an-kpi-value text-danger" id="kpiCancelled">{{ summary.kpis.cancelled_flights }}</div></div></div>
+  <div class="col-6 col-md-3 col-xl"><div class="an-kpi-card"><div class="an-kpi-label">Diverted</div><div class="an-kpi-value text-orange" id="kpiDiverted">{{ summary.kpis.diverted_flights }}</div></div></div>
+  <div class="col-6 col-md-3 col-xl"><div class="an-kpi-card"><div class="an-kpi-label">Affected Pax</div><div class="an-kpi-value" id="kpiPax">{{ summary.kpis.affected_passengers }}</div></div></div>
+  <div class="col-6 col-md-3 col-xl"><div class="an-kpi-card"><div class="an-kpi-label">Avail. Gates</div><div class="an-kpi-value text-cyan" id="kpiGates">{{ summary.kpis.available_gates }}</div></div></div>
+  <div class="col-6 col-md-3 col-xl"><div class="an-kpi-card"><div class="an-kpi-label">Avail. Crew</div><div class="an-kpi-value text-success" id="kpiCrew">{{ summary.kpis.available_crew }}</div></div></div>
+</div>
+
+<!-- Airport Weather & Overview Cards -->
+<div class="row g-3 mb-4" id="airportCards">
+  {% for ap in summary.airport_overview %}
+  <div class="col-md-4">
+    <div class="an-card h-100">
+      <div class="d-flex justify-content-between align-items-start mb-2">
+        <div>
+          <span class="badge badge-cyan">{{ ap.code }}</span>
+          <h6 class="fw-bold mt-1 mb-0">{{ ap.city }}</h6>
+          <small class="text-muted-an">{{ ap.name }}</small>
+        </div>
+        <span class="badge {% if ap.weather.severity in ['Severe','High'] %}badge-cancelled{% else %}badge-delayed{% endif %}">
+          {{ ap.weather.severity }} Weather
+        </span>
+      </div>
+      <div class="small mb-2">
+        <i class="bi bi-cloud-lightning-rain text-cyan me-1"></i>
+        <strong>{{ ap.weather.condition }}</strong> &bull; {{ ap.weather.temperature_c }}&deg;C &bull;
+        Wind {{ ap.weather.wind_speed_kts }} kts &bull; Vis {{ ap.weather.visibility_km }} km
+      </div>
+      <div class="d-flex justify-content-between small text-muted-an border-top border-secondary border-opacity-25 pt-2">
+        <span>Flights: <strong>{{ ap.total_flights }}</strong> (Disrupted: {{ ap.delayed_or_disrupted }})</span>
+        <span>Gates Free: <strong>{{ ap.available_gates }}/{{ ap.total_gates }}</strong></span>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+<!-- Charts Row -->
+<div class="row g-3 mb-4">
+  <div class="col-lg-5">
+    <div class="an-card h-100">
+      <h6 class="fw-bold mb-3"><i class="bi bi-pie-chart text-cyan me-2"></i>Flight Status Breakdown</h6>
+      <canvas id="statusChart" height="210"></canvas>
+    </div>
+  </div>
+  <div class="col-lg-7">
+    <div class="an-card h-100">
+      <h6 class="fw-bold mb-3"><i class="bi bi-bar-chart-line text-orange me-2"></i>Flight Delay Monitoring (Minutes)</h6>
+      <canvas id="delayChart" height="210"></canvas>
+    </div>
+  </div>
+</div>
+
+<!-- Live Flight Status Table + AI Recommendations -->
+<div class="row g-3">
+  <div class="col-xl-7">
+    <div class="an-card">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <h6 class="fw-bold mb-0"><i class="bi bi-airplane text-cyan me-2"></i>Live Flight Status</h6>
+        <span class="small text-muted-an" id="flightCountLabel">{{ summary.flights|length }} flights</span>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-sm table-an align-middle mb-0">
+          <thead>
+            <tr>
+              <th>Flight</th><th>Route</th><th>Sched</th><th>Est</th><th>Delay</th><th>Gate</th><th>Status</th><th>Source</th>
+            </tr>
+          </thead>
+          <tbody id="flightsTableBody">
+            {% for f in summary.flights %}
+            <tr>
+              <td class="fw-bold text-cyan">{{ f.flight_number }}<div class="small text-muted-an">{{ f.airline }}</div></td>
+              <td>{{ f.origin }} &rarr; {{ f.destination }}</td>
+              <td>{{ f.scheduled_departure }}</td>
+              <td>{{ f.estimated_departure }}</td>
+              <td>{{ f.delay_minutes }}m</td>
+              <td><span class="badge badge-cyan">{{ f.gate_code or '-' }}</span></td>
+              <td>
+                <span class="badge {% if f.status=='On-Time' %}badge-ontime{% elif f.status=='Delayed' %}badge-delayed{% elif f.status=='Cancelled' %}badge-cancelled{% else %}badge-diverted{% endif %}">
+                  {{ f.status }}
+                </span>
+              </td>
+              <td><small class="text-muted-an">{{ f.data_source }}</small></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-xl-5">
+    <div class="an-card mb-3">
+      <h6 class="fw-bold mb-2"><i class="bi bi-robot text-cyan me-2"></i>AI Recovery Recommendations</h6>
+      <div id="aiRecList">
+        {% for rec in summary.ai_recommendations %}
+        <div class="p-2 rounded mb-2" style="background: var(--an-surface-alt);">
+          <div class="d-flex justify-content-between small mb-1">
+            <span class="fw-semibold text-cyan">Plan #{{ rec.id }} ({{ rec.llm_provider }})</span>
+            <span class="badge {% if rec.approval_status=='Approved' %}badge-ontime{% else %}badge-delayed{% endif %}">{{ rec.approval_status }}</span>
+          </div>
+          <div class="small">{{ rec.summary }}</div>
+        </div>
+        {% else %}
+        <div class="small text-muted-an">No recovery plans generated yet.</div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="an-card">
+      <h6 class="fw-bold mb-2"><i class="bi bi-activity text-orange me-2"></i>Recent Operational Activities</h6>
+      <div id="activityFeed" class="small">
+        {% for act in summary.recent_activities %}
+        <div class="border-bottom border-secondary border-opacity-25 py-1 d-flex justify-content-between">
+          <span><strong>{{ act.event_type }}</strong> &bull; {{ act.actor }} ({{ act.airport_code or 'ALL' }})</span>
+          <span class="text-muted-an">{{ act.created_at[:16] if act.created_at else '' }}</span>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let statusChartInstance = null;
+let delayChartInstance = null;
+
+function renderCharts(data) {
+  const k = data.kpis;
+  const ctx1 = document.getElementById('statusChart');
+  if (statusChartInstance) statusChartInstance.destroy();
+  statusChartInstance = new Chart(ctx1, {
+    type: 'doughnut',
+    data: {
+      labels: ['On-Time', 'Delayed', 'Cancelled', 'Diverted'],
+      datasets: [{
+        data: [k.on_time_flights, k.delayed_flights, k.cancelled_flights, k.diverted_flights],
+        backgroundColor: ['#10b981', '#f59e0b', '#f43f5e', '#ff7b29'],
+        borderWidth: 0
+      }]
+    },
+    options: { plugins: { legend: { position: 'bottom', labels: { color: '#94a3b8' } } } }
+  });
+
+  const delayedFlights = data.flights.filter(f => f.delay_minutes > 0 || f.status !== 'On-Time');
+  const ctx2 = document.getElementById('delayChart');
+  if (delayChartInstance) delayChartInstance.destroy();
+  delayChartInstance = new Chart(ctx2, {
+    type: 'bar',
+    data: {
+      labels: delayedFlights.map(f => f.flight_number),
+      datasets: [{
+        label: 'Delay (min)',
+        data: delayedFlights.map(f => f.delay_minutes),
+        backgroundColor: '#00d4ff',
+        borderRadius: 6
+      }]
+    },
+    options: {
+      scales: {
+        y: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(148,163,184,0.12)' } },
+        x: { ticks: { color: '#94a3b8' }, grid: { display: false } }
+      },
+      plugins: { legend: { display: false } }
+    }
+  });
+}
+
+async function refreshDashboard() {
+  const airport = document.getElementById('airportFilter').value;
+  const res = await fetch(`/api/dashboard/summary?airport=${encodeURIComponent(airport)}`);
+  if (!res.ok) return;
+  const data = await res.json();
+  const k = data.kpis;
+  document.getElementById('kpiTotal').textContent = k.total_flights;
+  document.getElementById('kpiOnTime').textContent = k.on_time_flights;
+  document.getElementById('kpiDelayed').textContent = k.delayed_flights;
+  document.getElementById('kpiCancelled').textContent = k.cancelled_flights;
+  document.getElementById('kpiDiverted').textContent = k.diverted_flights;
+  document.getElementById('kpiPax').textContent = k.affected_passengers;
+  document.getElementById('kpiGates').textContent = k.available_gates;
+  document.getElementById('kpiCrew').textContent = k.available_crew;
+  document.getElementById('flightCountLabel').textContent = `${data.flights.length} flights`;
+
+  const tbody = document.getElementById('flightsTableBody');
+  tbody.innerHTML = data.flights.map(f => `
+    <tr>
+      <td class="fw-bold text-cyan">${f.flight_number}<div class="small text-muted-an">${f.airline}</div></td>
+      <td>${f.origin} &rarr; ${f.destination}</td>
+      <td>${f.scheduled_departure}</td>
+      <td>${f.estimated_departure}</td>
+      <td>${f.delay_minutes}m</td>
+      <td><span class="badge badge-cyan">${f.gate_code || '-'}</span></td>
+      <td>${statusBadgeHtml(f.status)}</td>
+      <td><small class="text-muted-an">${f.data_source}</small></td>
+    </tr>
+  `).join('');
+
+  renderCharts(data);
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  renderCharts({{ summary|tojson }});
+  setInterval(refreshDashboard, 20000);
+});
+</script>
+{% endblock %}
